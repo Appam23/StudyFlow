@@ -1,75 +1,109 @@
 <script>
-  const API_URL = "http://localhost:3000/api/assignments";
+  const API_BASE_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, "") || "";
+  const API_URL = `${API_BASE_URL}/api/assignments`;
 
   let assignments = [];
   let title = "";
   let course = "";
   let dueDate = "";
   let status = "Not Started";
+  let errorMessage = "";
 
   async function loadAssignments() {
-    const response = await fetch(API_URL);
-    assignments = await response.json();
+    try {
+      const response = await fetch(API_URL);
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to fetch assignments");
+      }
+      assignments = data;
+      errorMessage = "";
+    } catch (error) {
+      errorMessage = error.message || "Could not connect to StudyFlow.";
+    }
   }
 
   async function addAssignment(event) {
     event.preventDefault();
 
-    await fetch(API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ title, course, dueDate, status }),
-    });
+    try {
+      const response = await fetch(API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ title, course, dueDate, status }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to create assignment");
+      }
 
-    title = "";
-    course = "";
-    dueDate = "";
-    status = "Not Started";
-
-    await loadAssignments();
+      title = "";
+      course = "";
+      dueDate = "";
+      status = "Not Started";
+      await loadAssignments();
+    } catch (error) {
+      errorMessage = error.message || "Could not connect to StudyFlow.";
+    }
   }
 
   loadAssignments();
   async function deleteAssignment(id) {
-  await fetch(`${API_URL}/${id}`, {
-    method: "DELETE",
-  });
+    try {
+      const response = await fetch(`${API_URL}/${id}`, {
+        method: "DELETE",
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to delete assignment");
+      }
 
-  await loadAssignments();
-}
+      await loadAssignments();
+    } catch (error) {
+      errorMessage = error.message || "Could not connect to StudyFlow.";
+    }
+  }
 
-let editingAssignment = null;
+  let editingAssignment = null;
 
-function startEditing(assignment) {
-  editingAssignment = {
-    ...assignment,
-    dueDate: assignment.dueDate.slice(0, 10),
-  };
-}
+  function startEditing(assignment) {
+    editingAssignment = {
+      ...assignment,
+      dueDate: assignment.dueDate.slice(0, 10),
+    };
+  }
 
-function cancelEditing() {
-  editingAssignment = null;
-}
+  function cancelEditing() {
+    editingAssignment = null;
+  }
 
-async function saveEdit() {
-  await fetch(`${API_URL}/${editingAssignment._id}`, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      title: editingAssignment.title,
-      course: editingAssignment.course,
-      dueDate: editingAssignment.dueDate,
-      status: editingAssignment.status,
-    }),
-  });
+  async function saveEdit() {
+    try {
+      const response = await fetch(`${API_URL}/${editingAssignment._id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          title: editingAssignment.title,
+          course: editingAssignment.course,
+          dueDate: editingAssignment.dueDate,
+          status: editingAssignment.status,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to update assignment");
+      }
 
-  editingAssignment = null;
-  await loadAssignments();
-}
+      editingAssignment = null;
+      await loadAssignments();
+    } catch (error) {
+      errorMessage = error.message || "Could not connect to StudyFlow.";
+    }
+  }
 </script>
 
 <main>
@@ -89,8 +123,14 @@ async function saveEdit() {
     <button class="add-button" type="submit">Add Assignment</button>
   </form>
 
+  {#if errorMessage}
+    <p class="error-message" role="alert">{errorMessage}</p>
+  {/if}
+
   <section id="assignment-list">
-  
+    {#if assignments.length === 0 && !errorMessage}
+      <p>No assignments yet. Add one using the form above.</p>
+    {/if}
     {#each assignments as assignment}
       <article>
         <h2>{assignment.title}</h2>
@@ -211,6 +251,11 @@ async function saveEdit() {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 16px;
+}
+
+.error-message {
+  color: #b91c1c;
+  text-align: center;
 }
 
 .edit-form {

@@ -26,30 +26,37 @@ npm install
 
 ## Development
 
-Start the Express API and database server:
+Create a `.env` file with your MongoDB connection string:
+
+```env
+MONGO_URI=your-mongodb-connection-string
+```
+
+Start the Express API (and make sure MongoDB is available):
 
 ```bash
 npm run dev
 ```
 
-The API and vanilla frontend are available at [http://localhost:3000](http://localhost:3000).
-
-Start the Svelte frontend in a separate terminal:
+In a second terminal, start the Svelte development frontend:
 
 ```bash
 npm run client
 ```
 
-The Svelte frontend is available at [http://localhost:5173](http://localhost:5173).
-
-The Svelte client uses the Express API at `http://localhost:3000/api/assignments`.
+Open [http://localhost:5173](http://localhost:5173). The Vite development server proxies API calls to Express at `http://localhost:3000`.
 
 ## Production build
 
-Build the Svelte client with:
+Build the Svelte client, then start the Express server:
 
 ```bash
-npm run build:client
+npm run build
+npm start
 ```
 
-The optimized files are generated in `client/dist`.
+Express serves the built app and assignment API from the same origin. Set `MONGO_URI` and, on a hosting provider, use its assigned `PORT`. To keep the app accessible when your computer is off, deploy the Node.js app and MongoDB to hosted services; the server must stay running somewhere for adding and loading assignments.
+
+### Netlify frontend with a Render API
+
+If the frontend is hosted on Netlify and the API on Render, set the Netlify environment variable `VITE_API_URL` to the Render service's public URL (for example, `https://your-service.onrender.com`, without a trailing slash), then redeploy the Netlify site. Set `MONGO_URI` in the Render service's environment variables. Do not use the Render dashboard URL as the API URL.

@@ -4,11 +4,12 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-  "start": "node server.js",
-  "dev": "nodemon server.js",
-  "client": "vite --config vite.config.mjs",
-  "build:client": "vite build --config vite.config.mjs"
-},
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "client": "vite --config vite.config.mjs",
+    "build:client": "vite build --config vite.config.mjs",
+    "build": "npm run build:client"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",
