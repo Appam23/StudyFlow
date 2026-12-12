@@ -2,8 +2,17 @@
 
 StudyFlow helps students organize assignments, track due dates, and manage progress.
 
+Accounts are required to use the assignments API. Passwords are stored as
+derived hashes, sessions use random opaque tokens in HttpOnly cookies, and each
+assignment is restricted to its owner. New accounts require a valid email and
+a password between 12 and 128 bytes. Login and registration requests are
+rate-limited, and state-changing requests must have a trusted `Origin`. The
+rate limiter is in-memory and intended for a single server instance; use a
+shared rate-limit store when deploying multiple instances.
+
 ## Features
 
+- Create an account or sign in to access your private assignments.
 - Create, view, edit, and delete assignments with a title, course, due date, and status.
 - Search assignments by title or course; search is case-insensitive.
 - Filter assignments by status.
@@ -98,19 +107,31 @@ The Express API is mounted at `/api/assignments`:
 
 ### Netlify frontend with a Render API
 
-To keep the app available when your computer is off, deploy the frontend and backend to hosted services and use a hosted MongoDB database, such as MongoDB Atlas.
+The `netlify.toml` configuration builds the Svelte client and proxies `/api/*`
+requests to the Render API. This keeps browser requests on the Netlify origin,
+so the existing session-cookie setup works without cross-site cookies.
 
-For a Netlify frontend and Render API:
+For the current deployment:
 
-1. Deploy the Node.js app to Render with build command `npm install` and start command `npm start`.
-2. Set `MONGO_URI` in the Render service's environment variables.
-3. Set Netlify's `VITE_API_URL` to the Render service's public base URL, such as `https://your-service.onrender.com`. Do not include `/api/assignments` or a trailing slash; the frontend appends that path.
-4. Redeploy the Netlify site after changing the environment variable.
+1. In Netlify, use the repository root as the base directory. The build command
+   and publish directory are configured in `netlify.toml`.
+2. Remove `VITE_API_URL` from Netlify environment variables, if it is set. The
+   client should use relative `/api` URLs so Netlify can proxy them.
+3. In Render, set `MONGO_URI` to the production database connection string,
+   `NODE_ENV` to `production`, and `CLIENT_ORIGIN` to
+   `https://studyflow-cse360.netlify.app`.
+4. Set the Render build command to `pnpm install --frozen-lockfile` and start
+   command to `pnpm start`; Render provides `PORT`.
 
-Do not use the Render dashboard URL as the API URL, and never commit database credentials to the repository.
+If the Render service URL changes, update the `/api/*` proxy target in
+`netlify.toml` and redeploy Netlify.
+
+Existing assignments created before account ownership was added remain in the
+database but are not returned by the API. Assign them to an account through a
+deliberate data migration before making them available; do not make unowned
+records visible to every account.
 
 ## Known Issues and Future Improvements
 
-- The app has no user authentication or per-user assignment ownership, so assignments are shared among users of the deployed app.
 - Calendar views and assignment reminders or notifications are not implemented.
 - Expand end-to-end coverage for additional validation, responsive layout, and error cases.

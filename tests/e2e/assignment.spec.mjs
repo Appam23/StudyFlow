@@ -9,6 +9,8 @@ const require = createRequire(import.meta.url);
 const mongoose = require("mongoose");
 const app = require("../../app.js");
 const Assignment = require("../../models/Assignment.js");
+const Session = require("../../models/Session.js");
+const User = require("../../models/User.js");
 const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
 
 let mongoServer;
@@ -16,6 +18,7 @@ let apiServer;
 let viteServer;
 let baseUrl;
 let originalApiUrl;
+let originalClientOrigin;
 
 test.beforeAll(async () => {
   mongoServer = await MongoMemoryServer.create();
@@ -28,6 +31,7 @@ test.beforeAll(async () => {
   });
 
   originalApiUrl = process.env.VITE_API_URL;
+  originalClientOrigin = process.env.CLIENT_ORIGIN;
   process.env.VITE_API_URL = "";
   viteServer = await createServer({
     configFile: path.join(projectRoot, "vite.config.mjs"),
@@ -41,6 +45,7 @@ test.beforeAll(async () => {
   });
   await viteServer.listen();
   baseUrl = `http://127.0.0.1:${viteServer.httpServer.address().port}`;
+  process.env.CLIENT_ORIGIN = baseUrl;
 });
 
 test.afterAll(async () => {
@@ -63,16 +68,29 @@ test.afterAll(async () => {
   } else {
     process.env.VITE_API_URL = originalApiUrl;
   }
+  if (originalClientOrigin === undefined) {
+    delete process.env.CLIENT_ORIGIN;
+  } else {
+    process.env.CLIENT_ORIGIN = originalClientOrigin;
+  }
 });
 
 test.beforeEach(async () => {
   await Assignment.deleteMany({});
+  await Session.deleteMany({});
+  await User.deleteMany({});
 });
 
 test("user can create, search, edit, and confirm deletion of an assignment", async ({
   page,
 }) => {
   await page.goto(baseUrl);
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await page.getByLabel("Email").fill("e2e-student@example.com");
+  await page.getByLabel("Password").fill("e2e-secure-password-2026");
+  await page.getByRole("button", { name: "Create account" }).click();
+
   await page.getByPlaceholder("Assignment title").fill("Test Assignment");
   await page.getByPlaceholder("Course name").fill("Test Course");
   await page.getByLabel("Due date").fill("2099-12-31");
@@ -127,4 +145,11 @@ test("user can create, search, edit, and confirm deletion of an assignment", asy
   });
   await confirmation.getByRole("button", { name: "Delete" }).click();
   await expect(updatedCard).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await page.getByLabel("Email").fill("e2e-student@example.com");
+  await page.getByLabel("Password").fill("e2e-secure-password-2026");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("No assignments yet.")).toBeVisible();
 });

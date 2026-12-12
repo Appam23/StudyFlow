@@ -1,4 +1,5 @@
 <script>
+  import AuthPage from "./AuthPage.svelte";
   import {
     filterAssignments,
     getDueDateInfo,
@@ -7,8 +8,11 @@
 
   const API_BASE_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, "") || "";
   const API_URL = `${API_BASE_URL}/api/assignments`;
+  const AUTH_URL = `${API_BASE_URL}/api/auth`;
 
   let assignments = [];
+  let currentUser = null;
+  let isCheckingSession = true;
   let title = "";
   let course = "";
   let dueDate = "";
@@ -32,9 +36,20 @@
   );
   $: progressSummary = summarizeAssignments(assignments);
 
+  async function fetchProtected(url, options) {
+    const response = await fetch(url, options);
+    if (response.status === 401) {
+      currentUser = null;
+      assignments = [];
+      errorMessage = "Your session expired. Please sign in again.";
+      throw new Error(errorMessage);
+    }
+    return response;
+  }
+
   async function loadAssignments() {
     try {
-      const response = await fetch(API_URL);
+      const response = await fetchProtected(API_URL);
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.message || "Failed to fetch assignments");
@@ -46,11 +61,52 @@
     }
   }
 
+  async function checkSession() {
+    try {
+      const response = await fetch(`${AUTH_URL}/me`);
+      if (response.status === 401) return;
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to verify your session");
+      }
+
+      currentUser = data.user;
+      await loadAssignments();
+    } catch (error) {
+      errorMessage = error.message || "Could not connect to StudyFlow.";
+    } finally {
+      isCheckingSession = false;
+    }
+  }
+
+  async function handleAuthenticated(user) {
+    currentUser = user;
+    errorMessage = "";
+    await loadAssignments();
+  }
+
+  async function logout() {
+    try {
+      const response = await fetch(`${AUTH_URL}/logout`, { method: "POST" });
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.message || "Failed to sign out");
+      }
+
+      currentUser = null;
+      assignments = [];
+      errorMessage = "";
+    } catch (error) {
+      errorMessage = error.message || "Could not connect to StudyFlow.";
+    }
+  }
+
   async function addAssignment(event) {
     event.preventDefault();
 
     try {
-      const response = await fetch(API_URL, {
+      const response = await fetchProtected(API_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -72,7 +128,6 @@
     }
   }
 
-  loadAssignments();
   function requestDelete(id) {
     pendingDeleteId = id;
   }
@@ -83,7 +138,7 @@
 
   async function deleteAssignment(assignment) {
     try {
-      const response = await fetch(`${API_URL}/${assignment._id}`, {
+      const response = await fetchProtected(`${API_URL}/${assignment._id}`, {
         method: "DELETE",
       });
       const data = await response.json();
@@ -113,18 +168,21 @@
 
   async function saveEdit() {
     try {
-      const response = await fetch(`${API_URL}/${editingAssignment._id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          title: editingAssignment.title,
-          course: editingAssignment.course,
-          dueDate: editingAssignment.dueDate,
-          status: editingAssignment.status,
-        }),
-      });
+      const response = await fetchProtected(
+        `${API_URL}/${editingAssignment._id}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            title: editingAssignment.title,
+            course: editingAssignment.course,
+            dueDate: editingAssignment.dueDate,
+            status: editingAssignment.status,
+          }),
+        }
+      );
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.message || "Failed to update assignment");
@@ -136,9 +194,27 @@
       errorMessage = error.message || "Could not connect to StudyFlow.";
     }
   }
+
+  checkSession();
 </script>
 
+{#if isCheckingSession}
+  <main class="auth-loading">
+    <p>Checking your session...</p>
+  </main>
+{:else if !currentUser}
+  <AuthPage
+    onAuthenticated={handleAuthenticated}
+    initialError={errorMessage}
+  />
+{:else}
 <main>
+  <div class="account-bar">
+    <span>Signed in as {currentUser.email}</span>
+    <button class="sign-out-button" type="button" onclick={logout}>
+      Sign out
+    </button>
+  </div>
   <header class="page-header">
     <p class="brand-label">StudyFlow</p>
     <h1>Stay on top of your studies</h1>
@@ -299,6 +375,7 @@
     {/if}
   
 </main>
+{/if}
 
 <style>
   :global(*) {
@@ -324,6 +401,31 @@
     max-width: 1440px;
     margin: 0 auto;
     padding: 40px 20px;
+  }
+
+  .auth-loading {
+    display: grid;
+    min-height: 100vh;
+    place-items: center;
+    color: #334155;
+  }
+
+  .account-bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    margin-bottom: 20px;
+    color: #334155;
+  }
+
+  .sign-out-button {
+    padding: 9px 14px;
+    background: #403c8e;
+  }
+
+  .sign-out-button:hover {
+    background: #334155;
   }
 
   h1 {

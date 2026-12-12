@@ -1,11 +1,16 @@
 const express = require("express");
 const Assignment = require("../models/Assignment");
+const { requireAuth } = require("../middleware/requireAuth");
 
 const router = express.Router();
 
+router.use(requireAuth);
+
 router.get("/", async (req, res) => {
   try {
-    const assignments = await Assignment.find().sort({ dueDate: 1 });
+    const assignments = await Assignment.find({ owner: req.user._id }).sort({
+      dueDate: 1,
+    });
     res.json(assignments);
   } catch (error) {
     res.status(500).json({ message: "Failed to fetch assignments" });
@@ -14,7 +19,13 @@ router.get("/", async (req, res) => {
 
 router.post("/", async (req, res) => {
   try {
-    const assignment = await Assignment.create(req.body);
+    const assignment = await Assignment.create({
+      title: req.body.title,
+      course: req.body.course,
+      dueDate: req.body.dueDate,
+      status: req.body.status,
+      owner: req.user._id,
+    });
     res.status(201).json(assignment);
   } catch (error) {
     if (error.name === "ValidationError") {
@@ -26,9 +37,16 @@ router.post("/", async (req, res) => {
 });
 router.put("/:id", async (req, res) => {
   try {
-    const assignment = await Assignment.findByIdAndUpdate(
-      req.params.id,
-      req.body,
+    const updates = {};
+    for (const field of ["title", "course", "dueDate", "status"]) {
+      if (Object.hasOwn(req.body, field)) {
+        updates[field] = req.body[field];
+      }
+    }
+
+    const assignment = await Assignment.findOneAndUpdate(
+      { _id: req.params.id, owner: req.user._id },
+      { $set: updates },
       { returnDocument: "after", runValidators: true }
     );
 
@@ -44,7 +62,10 @@ router.put("/:id", async (req, res) => {
 
 router.delete("/:id", async (req, res) => {
   try {
-    const assignment = await Assignment.findByIdAndDelete(req.params.id);
+    const assignment = await Assignment.findOneAndDelete({
+      _id: req.params.id,
+      owner: req.user._id,
+    });
 
     if (!assignment) {
       return res.status(404).json({ message: "Assignment not found" });
